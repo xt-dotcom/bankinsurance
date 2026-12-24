@@ -234,6 +234,51 @@ h1{
 .tile:focus-visible,.tile:hover{z-index:1}
 @media (prefers-reduced-motion:reduce){.tile,.tile::after,.tile::before{transition:none}}
 
+
+/* V3 — adapt to handheld screens without changing desktop layout. */
+.tile-label{display:none}
+@media (max-width:760px), (pointer:coarse) and (max-height:500px) and (orientation:landscape){
+  .wrap{padding:24px max(16px,env(safe-area-inset-right)) 30px max(16px,env(safe-area-inset-left))}
+  h1{font-size:clamp(23px,5.6vw,27px);line-height:1.2}
+  .subtitle{font-size:13px;line-height:1.45}
+  .dash{gap:7px;margin-top:12px}
+  .pill{font-size:12px;padding:8px 10px;overflow-wrap:anywhere;max-width:100%}
+  .weather-control{flex:0 1 auto;max-width:100%}
+  .weather-control summary{overflow-wrap:anywhere}
+  .section{margin-top:22px}
+  .section h2{margin-bottom:10px;font-size:15px}
+  .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  .tile{
+    width:100%;height:auto;min-width:0;min-height:110px;
+    flex-direction:column;justify-content:center;gap:8px;padding:10px 8px;
+    background:rgba(255,255,255,.55);touch-action:manipulation;
+    overflow:hidden;
+  }
+  .tile img{display:block;width:auto;height:auto;max-width:100%;max-height:58px;object-fit:contain}
+  .tile-label{display:block;font-size:12px;font-weight:750;color:#07182d;line-height:1.25;text-align:center;overflow-wrap:anywhere}
+  .tile[data-tip]::before,.tile[data-tip]::after{display:none}
+  .workspace-launcher .grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .weather-panel{max-height:65vh;max-height:65dvh;overflow-y:auto;overscroll-behavior:contain}
+  .weather-panel button,.weather-panel input{min-height:44px}
+  .weather-panel input{font-size:16px}
+}
+@media (max-width:540px){
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .workspace-launcher .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .workspace-launcher .tile{min-height:99px;gap:6px;padding:9px 5px}
+  .workspace-launcher .tile img{max-height:52px}
+}
+@media (max-width:350px){
+  .workspace-launcher .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .wrap{padding-left:12px;padding-right:12px}
+  .weather-panel{padding:10px}
+}
+@media (hover:none){
+  .tile:hover{transform:none}
+  .tile:active{transform:scale(.97)}
+  .tile[data-tip]::before,.tile[data-tip]::after{display:none}
+}
+
 </style>
 </head>
 
@@ -272,37 +317,41 @@ h1{
 <h2>Banques</h2>
 <div class="grid">
 
-  <a class="tile"
+  <a class="tile" data-android-package="net.bnpparibas.mescomptes"
      href="https://mabanque.bnpparibas/fr/gerer/comptes-et-formules/gerer-ses-comptes"
      target="_blank" rel="noopener"
      aria-label="BNP — Ma banque"
      data-tip="BNP — Ma banque">
     <img src="bnpparibas.png" alt="BNP Paribas">
-  </a>
+    <span class="tile-label" aria-hidden="true">BNP particuliers</span>
+    </a>
 
-  <a class="tile"
+  <a class="tile" data-android-package="fr.bnpparibasentreprise.android"
      href="https://mabanqueentreprise.bnpparibas/"
      target="_blank" rel="noopener"
      aria-label="BNP — Ma Banque Entreprise"
      data-tip="BNP — Ma Banque Entreprise">
     <img src="logo_mbe.webp" alt="BNP — Ma Banque Entreprise">
-  </a>
+    <span class="tile-label" aria-hidden="true">Ma Banque Entreprise</span>
+    </a>
 
-  <a class="tile"
+  <a class="tile" data-android-package="fr.banquepopulaire.cyberplus.pro"
      href="https://www.banquepopulaire.fr/professionnels/"
      target="_blank" rel="noopener"
      aria-label="Banque Populaire — Espace pro"
      data-tip="Banque Populaire — Espace pro">
     <img src="banquepopulaire.png" alt="Banque Populaire">
-  </a>
+    <span class="tile-label" aria-hidden="true">Banque Populaire Pro</span>
+    </a>
 
-  <a class="tile"
+  <a class="tile" data-android-package="com.fortuneo.android"
      href="https://fortuneo.fr"
      target="_blank" rel="noopener"
      aria-label="Fortuneo — Banque en ligne"
      data-tip="Fortuneo — Banque en ligne">
     <img src="fortuneo.png" alt="Fortuneo">
-  </a>
+    <span class="tile-label" aria-hidden="true">Fortuneo</span>
+    </a>
 
 
 </div>
@@ -312,37 +361,41 @@ h1{
 <h2>Assurances</h2>
 <div class="grid">
 
-  <a class="tile"
+  <a class="tile" data-android-package="fr.matmut.app.mamatmut"
      href="https://www.matmut.fr/app/login/login"
      target="_blank" rel="noopener"
      aria-label="Matmut — Espace client"
      data-tip="Matmut — Espace client">
     <img src="matmut.png" alt="Matmut">
-  </a>
+    <span class="tile-label" aria-hidden="true">Matmut</span>
+    </a>
 
-   <a class="tile"
+   <a class="tile" data-android-package="fr.aesio.adherent.twa"
      href="https://adherent.aesio.fr/login"
      target="_blank" rel="noopener"
      aria-label="Compte Aesio"
      data-tip="Compte Aesio">
     <img src="aesio.png" alt="Aesio">
-  </a>
+    <span class="tile-label" aria-hidden="true">AÉSIO</span>
+    </a>
 
-    <a class="tile"
+    <a class="tile" data-android-package="fr.cnamts.it.activity"
      href="https://assure.ameli.fr/PortailAS/appmanager/PortailAS/assure?_nfpb=true&_pageLabel=as_accueil_page&_somtc=true#"
      target="_blank" rel="noopener"
      aria-label="Compte Ameli"
      data-tip="Compte Ameli">
     <img src="logoameli.png" alt="Ameli">
-  </a>
+    <span class="tile-label" aria-hidden="true">Ameli</span>
+    </a>
 
-    <a class="tile"
+    <a class="tile" data-android-package="com.imagescreations.aprilmarine"
      href="https://espaceprive.aprilmarine.fr/prg/information.php?code_ecran=ECR_ACC030&tc=1777814498"
      target="_blank" rel="noopener"
      aria-label="Compte April"
      data-tip="Compte April">
     <img src="april.png" alt="April">
-  </a>
+    <span class="tile-label" aria-hidden="true">April Marine</span>
+    </a>
 
 </div>
 </section>
@@ -621,6 +674,39 @@ h1{
   document.addEventListener("visibilitychange",() => {
     if (!document.hidden) { updateTime(); refreshWeather(); }
   });
+})();
+</script>
+
+<script>
+(() => {
+  "use strict";
+  // A direct link activated by a user gesture: Chrome resolves the intent,
+  // then opens the original HTTPS URL if the application cannot handle it.
+  // Never probe the installed apps or guess their private URL schemes.
+  const ua = navigator.userAgent || "";
+  const android = navigator.userAgentData?.platform === "Android" || /\bAndroid\b/i.test(ua);
+  const chromium = /(?:Chrome|Chromium|EdgA|SamsungBrowser)\//i.test(ua) ||
+    navigator.userAgentData?.brands?.some(b => /Chromium|Google Chrome|Microsoft Edge/i.test(b.brand));
+  if (!android || !chromium) return; // iOS uses ordinary Universal Links; desktop remains unchanged.
+
+  for (const tile of document.querySelectorAll("a.tile[data-android-package]")) {
+    try {
+      const web = new URL(tile.href);
+      const app = new URL(tile.dataset.androidUrl || tile.href);
+      const pkg = tile.dataset.androidPackage;
+      if (web.protocol !== "https:" || app.protocol !== "https:" ||
+          !/^[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+$/.test(pkg)) continue;
+      // Preserve the full original fallback (including query and fragment).
+      // The app target uses ACTION_VIEW on its public HTTPS route.
+      const resource = app.host + app.pathname + app.search;
+      tile.href = "intent://" + resource + "#Intent;scheme=https;package=" + pkg +
+        ";action=android.intent.action.VIEW;S.browser_fallback_url=" +
+        encodeURIComponent(web.href) + ";end";
+      tile.target = "_self";
+    } catch {
+      // The original hyperlink remains usable if URL or metadata is invalid.
+    }
+  }
 })();
 </script>
 
