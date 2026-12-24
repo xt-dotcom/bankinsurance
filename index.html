@@ -197,6 +197,43 @@ h1{
   :root{--tile-w:100%;--tile-h:96px}
   .tile{width:100%}
 }
+
+/* Météo : même pastille que le tableau de bord, réglages accessibles au clic. */
+.dash{position:relative;align-items:flex-start;z-index:2}
+.pill{max-width:100%;white-space:normal;line-height:1.35}
+.weather-control{max-width:100%;min-width:0}
+.weather-control summary{cursor:pointer;list-style:none;gap:7px}
+.weather-control summary::-webkit-details-marker{display:none}
+.weather-control summary::after{content:"▾";font-size:11px;opacity:.7;flex:none}
+.weather-control[open] summary::after{content:"▴"}
+.weather-panel{
+  position:absolute;z-index:5;top:calc(100% + 8px);left:0;
+  width:min(360px,100%);padding:14px;background:#f8fafc;color:#0b1f3a;
+  border:1px solid rgba(0,25,60,.18);border-radius:12px;
+  box-shadow:0 12px 34px rgba(0,0,0,.2);font-size:13px;
+}
+.weather-panel h3{margin:0 0 10px;font-size:15px}
+.weather-options{display:flex;gap:6px;flex-wrap:wrap}
+.weather-panel button,.weather-panel input{
+  font:inherit;border:1px solid #cbd5e1;border-radius:7px;
+  background:#fff;color:#0b1f3a;padding:8px 10px;min-height:36px
+}
+.weather-panel button{cursor:pointer;font-weight:650}
+.weather-panel button:hover{background:#e8eef5}
+.weather-panel #locate-me{background:#173c60;color:#fff;border-color:#173c60;width:100%;margin-bottom:8px}
+.weather-panel #locate-me:hover{background:#254f77}
+.weather-panel p{margin:10px 0 0;color:#475569;line-height:1.45;font-size:12px}
+.weather-panel form{display:flex;gap:6px;margin-top:12px}
+.weather-panel input{min-width:0;flex:1}
+#city-results{display:grid;gap:5px;margin-top:6px}
+#city-results button{text-align:left}
+.weather-panel button:focus-visible,.weather-panel input:focus-visible,.weather-control summary:focus-visible,.tile:focus-visible{
+  outline:3px solid #326b9e;outline-offset:3px
+}
+.tile:focus-visible::after,.tile:focus-visible::before{opacity:1;transform:translateX(-50%) translateY(-2px)}
+.tile:focus-visible,.tile:hover{z-index:1}
+@media (prefers-reduced-motion:reduce){.tile,.tile::after,.tile::before{transition:none}}
+
 </style>
 </head>
 
@@ -209,7 +246,25 @@ h1{
   <div class="dash">
     <div class="pill" id="time">🕒 --:--</div>
     <div class="pill" id="date">📅 --</div>
-    <div class="pill" id="weather">🌍 Autoriser localisation</div>
+    <details class="weather-control" id="weather-control">
+      <summary class="pill" id="weather" aria-live="polite">🌍 Météo — choisir un lieu</summary>
+      <div class="weather-panel">
+        <h3>Lieu de la météo</h3>
+        <button type="button" id="locate-me">📍 Ma position</button>
+        <div class="weather-options">
+          <button type="button" data-weather-place="peyrus">Peyrus</button>
+          <button type="button" data-weather-place="etables">Étables-sur-Mer</button>
+          <button type="button" data-weather-place="port">Saint-Quay-Portrieux</button>
+        </div>
+        <form id="city-search">
+          <input id="city-name" type="search" aria-label="Autre ville" placeholder="Autre ville…" minlength="2" required>
+          <button type="submit">Rechercher</button>
+        </form>
+        <div id="city-results" aria-live="polite"></div>
+        <p id="location-status" role="status"></p>
+        <p>Le choix est mémorisé sur cet appareil et partagé entre les trois lanceurs de météo locale.</p>
+      </div>
+    </details>
   </div>
 </header>
 
@@ -223,6 +278,14 @@ h1{
      aria-label="BNP — Ma banque"
      data-tip="BNP — Ma banque">
     <img src="bnpparibas.png" alt="BNP Paribas">
+  </a>
+
+  <a class="tile"
+     href="https://mabanqueentreprise.bnpparibas/"
+     target="_blank" rel="noopener"
+     aria-label="BNP — Ma Banque Entreprise"
+     data-tip="BNP — Ma Banque Entreprise">
+    <img src="logo_mbe.webp" alt="BNP — Ma Banque Entreprise">
   </a>
 
   <a class="tile"
@@ -241,13 +304,6 @@ h1{
     <img src="fortuneo.png" alt="Fortuneo">
   </a>
 
-  <a class="tile"
-     href="https://corporatecards.bnpparibas.com/fr/"
-     target="_blank" rel="noopener"
-     aria-label="Carte Corporate — BNP"
-     data-tip="Carte Corporate — BNP">
-    <img src="corpo.PNG" alt="Carte Corporate — BNP">
-  </a>
 
 </div>
 </section>
@@ -262,14 +318,6 @@ h1{
      aria-label="Matmut — Espace client"
      data-tip="Matmut — Espace client">
     <img src="matmut.png" alt="Matmut">
-  </a>
-
-  <a class="tile"
-     href="https://espace-client.allianz.fr/"
-     target="_blank" rel="noopener"
-     aria-label="Allianz — Espace client"
-     data-tip="Allianz — Espace client">
-    <img src="allianz.png" alt="Allianz">
   </a>
 
    <a class="tile"
@@ -302,62 +350,278 @@ h1{
 </div>
 
 <script>
-// Heure / Date
-const fmtTime = new Intl.DateTimeFormat('fr-FR',{hour:'2-digit',minute:'2-digit'});
-const fmtDate = new Intl.DateTimeFormat('fr-FR',{weekday:'long',day:'2-digit',month:'long'});
+(() => {
+  "use strict";
+  // Identical module in all four launchers. No geolocation request without
+  // a granted browser permission, except when the user explicitly clicks.
+  const MIN = 60000, WEATHER_TTL = 30 * MIN, GEO_TTL = 15 * MIN;
+  const PLACE_KEY = "xt.launchers.place.v2";
+  const ATTEMPT_KEY = "xt.launchers.locationAttempt.v2";
+  const weather = document.getElementById("weather");
+  const controls = document.getElementById("weather-control");
+  const status = document.getElementById("location-status");
+  const fixed = !controls; // Navimeteo: preserve the maritime reference port.
+  const presets = {
+    peyrus: {name:"Peyrus", lat:44.91, lon:5.11},
+    etables: {name:"Étables-sur-Mer", lat:48.63, lon:-2.83},
+    port: {name:"Saint-Quay-Portrieux", lat:48.650, lon:-2.823}
+  };
+  const timeFormat = new Intl.DateTimeFormat("fr-FR", {hour:"2-digit", minute:"2-digit"});
+  const dateFormat = new Intl.DateTimeFormat("fr-FR", {weekday:"long", day:"2-digit", month:"long"});
+  function updateTime() {
+    const now = new Date();
+    document.getElementById("time").textContent = "🕒 " + timeFormat.format(now);
+    document.getElementById("date").textContent = "📅 " + dateFormat.format(now);
+  }
+  updateTime();
+  setInterval(updateTime, 15000);
 
-function updateTime(){
-  const now=new Date();
-  document.getElementById("time").textContent="🕒 "+fmtTime.format(now);
-  document.getElementById("date").textContent="📅 "+fmtDate.format(now);
-}
-updateTime();
-setInterval(updateTime,15000);
+  function read(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
+  function save(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch {} }
+  function isPlace(p) {
+    return p && typeof p.name === "string" && p.name.trim() &&
+      Number.isFinite(p.lat) && Math.abs(p.lat) <= 90 &&
+      Number.isFinite(p.lon) && Math.abs(p.lon) <= 180;
+  }
+  function readState() {
+    const s = read(PLACE_KEY);
+    return s && ["auto","manual"].includes(s.mode) && isPlace(s.place)
+      ? s : {mode:"auto", place:null, locatedAt:0};
+  }
+  function icon(c, day) {
+    if (c === 0) return day === 0 ? "🌙" : "☀️";
+    if (c <= 2) return day === 0 ? "☁️" : "🌤️";
+    if (c === 3) return "☁️";
+    if (c === 45 || c === 48) return "🌫️";
+    if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) return "🌧️";
+    if ((c >= 71 && c <= 77) || c === 85 || c === 86) return "🌨️";
+    if (c >= 95) return "⛈️";
+    return "🌡️";
+  }
+  async function json(url, timeout = 10000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeout);
+    try {
+      const r = await fetch(url, {signal:controller.signal, cache:"no-store"});
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return await r.json();
+    } finally { clearTimeout(timer); }
+  }
+  let state = fixed ? {mode:"manual",place:presets.port,locatedAt:0} : readState();
+  let lastKnown = !fixed && state.mode === "auto" && !!state.place;
+  let generation = 0, weatherRequest = 0, pending = false;
+  const inFlight = new Map();
+  function setStatus(s) { if (status) status.textContent = s; }
+  function label(p) { return p.name + (lastKnown ? " (dernier lieu)" : ""); }
+  function renderWeather(p, data, stale = false) {
+    const obs = data.weather;
+    const updated = timeFormat.format(new Date(data.at));
+    weather.textContent = icon(obs.weathercode, obs.is_day) + " " + label(p) +
+      " • " + Math.round(obs.temperature) + "°C • Vent " + Math.round(obs.windspeed) + " km/h" +
+      (stale ? " • relevé " + updated : "");
+    weather.title = "Météo Open-Meteo · mise à jour " + new Date(data.at).toLocaleString("fr-FR") +
+      (fixed ? "" : " · Cliquer pour changer de lieu");
+  }
+  function validWeather(d) {
+    const w = d?.weather;
+    return Number.isFinite(d?.at) && Number.isFinite(w?.temperature) &&
+      Number.isFinite(w?.windspeed) && Number.isFinite(w?.weathercode);
+  }
+  async function refreshWeather() {
+    const id = ++weatherRequest, p = state.place;
+    if (!isPlace(p)) {
+      weather.textContent = "🌍 Météo — choisir un lieu";
+      weather.title = "Cliquer pour choisir le lieu de la météo";
+      return;
+    }
+    const key = "xt.launchers.weather.v2:" + p.lat.toFixed(2) + "," + p.lon.toFixed(2);
+    const cached = read(key);
+    const usable = validWeather(cached) && Date.now() - cached.at < 24 * 60 * MIN;
+    if (usable) {
+      const stale = Date.now() - cached.at >= WEATHER_TTL;
+      renderWeather(p, cached, stale);
+      if (!stale) return;
+    } else {
+      weather.textContent = "⏳ " + label(p) + " • météo…";
+      weather.title = "Chargement de la météo Open-Meteo";
+    }
+    try {
+      const url = "https://api.open-meteo.com/v1/forecast?" +
+        new URLSearchParams({latitude:p.lat,longitude:p.lon,current_weather:"true",windspeed_unit:"kmh"});
+      if (!inFlight.has(key)) {
+        const job = json(url).then(j => {
+          const data = {at:Date.now(),weather:j.current_weather};
+          if (!validWeather(data)) throw new Error("Réponse météo incomplète");
+          save(key,data);
+          return data;
+        }).finally(() => inFlight.delete(key));
+        inFlight.set(key,job);
+      }
+      const data = await inFlight.get(key);
+      if (id === weatherRequest) renderWeather(p,data);
+    } catch {
+      if (id !== weatherRequest) return;
+      if (usable) renderWeather(p,cached,true);
+      else {
+        weather.textContent = "⚠️ " + label(p) + " • météo indisponible";
+        weather.title = "La météo sera réessayée automatiquement.";
+      }
+    }
+  }
+  function commit(next, fallback = false) {
+    state = next;
+    lastKnown = fallback;
+    save(PLACE_KEY,state);
+    return refreshWeather();
+  }
+  function closePanel() { if (controls) controls.open = false; }
 
-// Icône météo
-function iconFromCode(c){
-  if(c===0) return "☀️";
-  if(c<=3) return "🌤️";
-  if(c===45||c===48) return "🌫️";
-  if((c>=51&&c<=67) || (c>=80&&c<=82)) return "🌧️";
-  if(c>=71&&c<=77) return "🌨️";
-  if(c>=95) return "⛈️";
-  return "🌡️";
-}
+  async function cityFor(lat,lon) {
+    // Reuse a recently resolved name or a nearby preset; don't send exact GPS.
+    if (isPlace(state.place) && state.mode === "auto" &&
+        state.place.lat === lat && state.place.lon === lon && state.place.name !== "Position locale")
+      return state.place.name;
+    for (const p of Object.values(presets)) {
+      const km = Math.hypot((p.lat-lat)*111,(p.lon-lon)*111*Math.cos(lat*Math.PI/180));
+      if (km < 1.5) return p.name;
+    }
+    try {
+      const q = new URLSearchParams({format:"jsonv2",lat,lon,zoom:"10","accept-language":"fr"});
+      const a = (await json("https://nominatim.openstreetmap.org/reverse?" + q,4500)).address || {};
+      return a.city || a.town || a.village || a.municipality || a.hamlet || "Position locale";
+    } catch { return "Position locale"; }
+  }
+  async function permissionState() {
+    try { return (await navigator.permissions.query({name:"geolocation"})).state; }
+    catch { return "unknown"; }
+  }
+  function errorMessage(err) {
+    if (err?.code === 1) return "Position bloquée par Chrome. Autorise-la dans les paramètres du site ou choisis une ville.";
+    if (err?.code === 3) return "La position a mis trop de temps à répondre. Choisis une ville ou réessaie.";
+    return "Position indisponible. Choisis une ville ou réessaie.";
+  }
+  async function locate(explicit = false) {
+    if (fixed || pending) return;
+    const token = ++generation;
+    if (!explicit) {
+      const perm = await permissionState();
+      if (token !== generation || state.mode !== "auto") return;
+      if (perm !== "granted") {
+        lastKnown = !!state.place;
+        setStatus(perm === "denied" ? "Position bloquée par le navigateur. La météo peut utiliser un lieu mémorisé ou une ville choisie."
+          : "Clique sur « Ma position » pour autoriser la localisation, ou choisis une ville.");
+        refreshWeather();
+        return;
+      }
+      // A shared cooldown prevents three tabs from requesting location repeatedly.
+      const lastAttempt = read(ATTEMPT_KEY);
+      if (Number.isFinite(lastAttempt) && Date.now() - lastAttempt < GEO_TTL) {
+        const recent = state.locatedAt >= lastAttempt && Date.now() - state.locatedAt < GEO_TTL;
+        lastKnown = !!state.place && !recent;
+        setStatus(recent ? "Position récente mémorisée." : "Utilisation du dernier lieu connu. Clique sur « Ma position » après un déplacement.");
+        refreshWeather();
+        return;
+      }
+    }
+    if (!navigator.geolocation) {
+      setStatus("Ce navigateur ne permet pas la géolocalisation. Choisis une ville.");
+      return;
+    }
+    pending = true;
+    save(ATTEMPT_KEY,Date.now());
+    setStatus("Recherche de ta position…");
+    if (!state.place) weather.textContent = "⏳ Recherche de la position…";
+    try {
+      const pos = await new Promise((resolve,reject) => {
+        navigator.geolocation.getCurrentPosition(resolve,reject,
+          {enableHighAccuracy:false, timeout:10000, maximumAge:0});
+      });
+      if (token !== generation) return;
+      const lat = Number(pos.coords.latitude.toFixed(2)), lon = Number(pos.coords.longitude.toFixed(2));
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw new Error("Position invalide");
+      const name = await cityFor(lat,lon);
+      if (token !== generation) return;
+      commit({mode:"auto",place:{name,lat,lon},locatedAt:Date.now()});
+      setStatus("Position automatique mémorisée.");
+      closePanel();
+    } catch (e) {
+      if (token !== generation) return;
+      commit({mode:"auto",place:state.place,locatedAt:state.locatedAt}, !!state.place);
+      setStatus(errorMessage(e));
+      if (!state.place) controls.open = true;
+    } finally { pending = false; }
+  }
+  function selectPlace(place) {
+    ++generation;
+    commit({mode:"manual",place,locatedAt:0});
+    setStatus("Ville mémorisée dans tes lanceurs. « Ma position » réactive le mode automatique.");
+    closePanel();
+  }
 
-// Reverse geocode double source
-async function getCity(lat,lon){
-  try{
-    const r1=await fetch(`https://geocoding-api.open-meteo.com/v1/reverse?latitude=${lat}&longitude=${lon}&language=fr`, { cache:"no-store" });
-    const j1=await r1.json();
-    const n=j1?.results?.[0]?.name;
-    if(n) return n;
-  }catch{}
-  try{
-    const r2=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&accept-language=fr`, { cache:"no-store" });
-    const j2=await r2.json();
-    const a=j2?.address||{};
-    return a.city||a.town||a.village||a.hamlet||a.suburb||a.county||null;
-  }catch{}
-  return null;
-}
-
-async function getWeather(lat,lon){
-  const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&windspeed_unit=kmh`, { cache:"no-store" });
-  const j=await r.json();
-  const cw=j.current_weather;
-  const city=await getCity(lat,lon);
-  const icon=iconFromCode(cw.weathercode);
-  const text=`${icon} ${city?city+" • ":""}${Math.round(cw.temperature)}°C • Vent ${Math.round(cw.windspeed)} km/h`;
-  document.getElementById("weather").textContent=text;
-}
-
-if(navigator.geolocation){
-  navigator.geolocation.getCurrentPosition(
-    pos=>getWeather(pos.coords.latitude,pos.coords.longitude),
-    ()=>document.getElementById("weather").textContent="📍 Localisation refusée"
-  );
-}
+  if (!fixed) {
+    setStatus(state.mode === "manual" ? "Ville mémorisée dans tes lanceurs."
+      : "Choisis une ville ou active « Ma position ».");
+    document.getElementById("locate-me").addEventListener("click", () => locate(true));
+    document.querySelectorAll("[data-weather-place]").forEach(b =>
+      b.addEventListener("click", () => selectPlace(presets[b.dataset.weatherPlace])));
+    const search = document.getElementById("city-search");
+    const results = document.getElementById("city-results");
+    let searchId = 0;
+    search.addEventListener("submit",async e => {
+      e.preventDefault();
+      const query = document.getElementById("city-name").value.trim();
+      if (query.length < 2) return;
+      const id = ++searchId;
+      results.textContent = "Recherche…";
+      try {
+        const q = new URLSearchParams({name:query,count:"5",language:"fr",format:"json"});
+        const data = await json("https://geocoding-api.open-meteo.com/v1/search?" + q);
+        if (id !== searchId) return;
+        results.replaceChildren();
+        const choices = (data.results || []).filter(r => typeof r.name === "string" &&
+          Number.isFinite(r.latitude) && Number.isFinite(r.longitude));
+        if (!choices.length) results.textContent = "Aucun lieu trouvé.";
+        for (const r of choices) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.textContent = [r.name,r.admin1,r.country].filter(Boolean).join(" · ");
+          b.addEventListener("click", () => {
+            ++searchId;
+            results.replaceChildren();
+            selectPlace({name:r.name,lat:Number(r.latitude.toFixed(2)),lon:Number(r.longitude.toFixed(2))});
+          });
+          results.append(b);
+        }
+      } catch {
+        if (id === searchId) results.textContent = "Recherche indisponible. Réessaie plus tard.";
+      }
+    });
+    document.addEventListener("click", e => {
+      if (controls.open && !controls.contains(e.target)) closePanel();
+    });
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && controls.open) {
+        closePanel();
+        weather.focus();
+      }
+    });
+    window.addEventListener("storage",e => {
+      if (e.key !== PLACE_KEY) return;
+      ++generation;
+      state = readState();
+      lastKnown = state.mode === "auto" && !!state.place;
+      setStatus(state.mode === "manual" ? "Ville synchronisée avec tes autres lanceurs."
+        : "Dernier lieu synchronisé avec tes autres lanceurs.");
+      refreshWeather();
+    });
+    if (state.mode === "auto") locate();
+  }
+  refreshWeather();
+  setInterval(() => { if (!document.hidden) refreshWeather(); }, WEATHER_TTL);
+  document.addEventListener("visibilitychange",() => {
+    if (!document.hidden) { updateTime(); refreshWeather(); }
+  });
+})();
 </script>
 
 </body>
